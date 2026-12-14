@@ -1582,143 +1582,224 @@ ___
 ___
 # Threat Model
 
-The ATHENA threat model defines the security assumptions, scope of responsibility, and the types of threats this architecture is designed to manage or mitigate.
+The AVP-DS capability threat model defines the security assumptions, scope of responsibility, and the types of threats that this capability is designed to manage, mitigate, or repel.
 
-ATHENA is a transaction lifecycle management, admission, scheduling, routing, and execution monitoring layer. It does not replace the Host Protocol's consensus algorithm, validation rules, or security model.
+The AVP-DS capability is a transaction lifecycle management, admission, scheduling, routing, and execution monitoring layer. This capability does not replace the consensus mechanism, validation rules, or security model of the Network Protocol. Therefore, ultimate responsibility for network security remains with the Network Protocol.
 
-Therefore, the ultimate security responsibility of the network remains with the Host Protocol.
+Security Assumptions
 
-### Security Assumptions
+This capability is designed based on the following assumptions:
 
-This architecture is designed based on the following assumptions:
-
-- The Host Protocol's consensus algorithm is correctly implemented.
+- The Network Protocol’s consensus algorithm is correctly implemented.
 - The Finality mechanism is valid.
-- Validators operate according to Host Protocol rules.
+- Validators act in accordance with Network Protocol rules.
 - Cryptographic algorithms and digital signatures are valid.
-- Authentication mechanisms and network access controls are in place.
+- Network authentication and access control mechanisms are in place.
+- Communication between the wallet and the Network Protocol and validation nodes is encrypted.
 
-If any of these assumptions are violated, the responsibility for managing them falls to the Host Protocol.
+If any of these assumptions is violated, responsibility for managing it rests with the Network Protocol.
 
-### Threats Addressed by ATHENA
+Separation of Responsibilities
 
-1. Congestion Attacks
+The AVP-DS capability is responsible for the following:
 
-Sending a large volume of Admission Requests to reduce network efficiency.
+- Transaction admission management (Managed Admission)
+- Issuing the Execution Permit and managing its lifecycle
+- Transaction scheduling and routing
+- Dynamic selection of initial validation nodes
+- Selection of the execution domain and execution engine
+- Two-level conflict management (prevention before entry and management after entry)
+- Management of exceptions and mismatches
+- Requiring mandatory verification of the Execution Permit at the first entry of the transaction into the network (performed by initial validation nodes)
+- Requiring mandatory matching of the signed transaction content with the Execution Permit (performed by initial validation nodes)
+- Requiring mandatory monitoring and comparison of the execution result with the expected behavior and outcome recorded in the Execution Permit (performed by the Network Protocol)
+- Oversight of the correct enforcement of policies defined in the Execution Permit
+- Detection of forged, manipulated, or replaced transactions (through the three control mechanisms above)
 
-ATHENA mitigates these attacks through intelligent admission management, dynamic scheduling, and balanced load distribution among initial validators, execution domains, and parallel execution engines.
+The Network Protocol is responsible for the following:
 
-2. Mempool Observation Attacks
+- Final validation of the transaction
+- Execution of the consensus algorithm
+- Block production and finalization
+- Management of the global ledger
+- Fundamental network security
+- Mandatory comparison of the result obtained from the execution engine with the “expected behavior or outcome” recorded in the Execution Permit (as the executor of this mechanism, within the framework of the AVP-DS requirement)
+- Final decision-making in case of a discrepancy or mismatch (including rejection, re-execution, re-validation, or any other action)
 
-In many networks, signed transactions are placed in a public mempool before entering consensus, where they become observable.
+Threats Covered by the AVP-DS Capability
 
-In the ATHENA architecture, there is no public mempool.
+1. Attacks Based on Mempool Observation (Front-Running, Sandwich, Early Disclosure of Transaction Information, and Signature Analysis)
 
-Transactions are only sent directly to designated initial validators after the Execution Permit has been issued and the user has signed the transaction.
+In conventional networks, when a transaction is sent from the wallet to the network, it enters mempool memory, is passed around among nodes, and is propagated across the entire network. As a result, as soon as transactions are propagated, they are exposed to attacks such as signature analysis, early disclosure of transaction information, Front-Running, transaction copying, and Sandwich Attacks.
 
-Consequently, the attack surface arising from the public observation of pending transactions is significantly reduced, and the exploitable time window is completely eliminated.
+With network support of the AVP-DS capability, this procedure changes fundamentally. From a hardware perspective, local memory space (mempool) still exists in each node; however, this space is no longer public and observable to all network components; rather, it is a private memory with restricted access dedicated to that specific node. The transaction, along with the Execution Permit and the per-permit encryption key, is sent directly from the wallet to the initial validation nodes designated in the Execution Permit — and not to all initial validation nodes in the network or to a memory with shared and public access.
 
-3. Malicious Full Node Behavior
+As a result:
 
-A malicious Full Node may attempt to:
+- There is no public transaction pool to observe.
+- No global transaction queue is available for monitoring.
+- No structural waiting period exists between public propagation and execution.
+
+This change completely eliminates the attack surface arising from public observation of transactions.
+
+2. Attacks Arising from Malicious Behavior of Network Components
+
+Mandatory verification of the Execution Permit and mandatory matching of transaction content with the Execution Permit, at the first stage of the transaction’s entry into the network by initial validation nodes, act as an excellent point of reliance and a useful tool in the hands of the Network Protocol to facilitate the investigation and identification of unexpected behaviors of network components during transaction execution. With successful and mandatory verification of an Execution Permit, it can be ensured that:
+
+- From the time the Execution Permit is issued by the Network Protocol until the very first moment of entry into the network, the admission of the transaction — within the framework of the roadmap, path, and permitted components recorded in accordance with the Execution Permit and the defined instructions — has reached the initial validation nodes.
+- From the very first moment of entry into the network until the completion of validation stages in the execution engine, the Network Protocol, relying on mandatory monitoring and comparison of the expected behavior and outcome recorded in the Execution Permit with the validation result obtained from the execution engine, can — in the event of occurrence or identification of any change or deviation from the Execution Permit instructions — rely on these points of reliance to identify with higher precision the component exhibiting unexpected behavior.
+
+A malicious or faulty component may attempt to:
 
 - Send the transaction through a different path.
 - Ignore the Execution Permit instructions.
-- Alter the order of execution stages.
+- Change the order of execution stages.
 - Send incorrect information to other components.
-- Refuse to forward the transaction to the next network component.
+- Refuse to route the transaction to the next component.
 
-Since all network components are required to verify the Execution Permit against the Canonical Copy, any deviation from the designated path is immediately detectable. The Canonical Copy mechanism, as an immutable reference, enables the detection of malicious behavior even when attempts are made to disregard the permit.
+3. Attacks Based on Changing the Path or Changing the Permit Components
 
-4. Malicious Initial Validator Behavior
-
-Examples of such behavior include:
-
-- Intentional delays
-- Non-responsiveness
-- Submitting invalid results
-- Incomplete participation in validation
-- Failure to follow Execution Permit instructions
-
-These behaviors are recorded during ATHENA's monitoring process and reported according to Host Protocol policies. Any deviation from the designated validation process is also detectable through full Execution Permit verification.
-
-5. Unauthorized Path Modification
-
-After the Execution Permit is issued, no network component is permitted to independently change:
+After the Execution Permit is issued, no network component is permitted to independently change the following:
 
 - The validation path
 - The execution domain
 - The execution engine
-- Or the order of execution stages.
+- Or the order of execution stages
 
-Any independent modification will be detected during Execution Permit verification and will result in transaction rejection and a violation report.
+Any independent change is detected during Execution Permit verification and leads to rejection of the transaction and submission of a violation report to the Network Protocol.
 
-6. Unexpected Behavior or Outcome
+4. Attacks Arising from Conflicts in Shared State
 
-After the transaction is finally recorded in the global ledger, ATHENA compares the actual execution result with the "expected behavior or outcome" recorded in the Execution Permit.
+Transactions that access a shared state (such as a liquidity pool, an exchange account, or a shared smart contract) are exposed to the risk of conflict and state inconsistency.
 
-If any discrepancy is observed, ATHENA sends a report to the Host Protocol so that it can decide how to handle the situation according to its defined policies.
+With network support of the AVP-DS capability, these transactions are identified before entering the network and, in accordance with the “Shared Path” policy and sequential validation simulation, are directed along a coordinated path. This approach prevents conflicts, Race Conditions, and state inconsistency.
 
-7. Attacks Based on Fixed Structures
+5. Saturation and Denial-of-Service (DoS) Attacks
 
-In many architectures, fixed validation structures can become targets of coordinated attacks.
+Sending a large volume of admission requests in order to reduce network efficiency.
 
-In ATHENA, the selection of initial validators, execution domains, and execution engines is performed dynamically for each transaction based on Host Protocol policies.
+The AVP-DS capability reduces such attacks through intelligent admission management, dynamic scheduling, and balanced load distribution among initial validation nodes, execution domains, and parallel execution engines. In addition, incomplete requests or requests conflicting with basic rules are filtered before occupying network resources.
 
-This feature reduces the likelihood of forming predictable structures.
+6. Attacks Based on Predictable Structures
 
-### Threats Outside the Scope of ATHENA's Responsibility
+In many networks, fixed validation structures can become targets of coordinated attacks.
 
-The following remain outside ATHENA's scope of responsibility and are managed by the Host Protocol or the network infrastructure:
+With network support of the AVP-DS capability, the selection of initial validation nodes, execution domains, and execution engines for each transaction is performed dynamically and based on Network Protocol policies. This feature reduces the likelihood of forming predictable structures.
+
+7. Attacks Based on Spam Transactions
+
+Sending large volumes of low-value or valueless transactions is usually done with the aim of occupying network capacity, creating long queues, or enabling statistical analysis by third parties.
+
+With network support of the AVP-DS capability, the Network Protocol, by adopting a correct difficulty-oriented policy and allocating minimum resources to validating such transactions, prevents damage to real users and network validation components.
+
+8. Mandatory Comparison of Expected Behavior and Outcome
+
+Monitoring and comparison of expected behavior and outcome is performed at the most precise and critical point in the transaction lifecycle: after execution is completed in the execution engine and before the transaction enters the block. The Network Protocol compares the actual execution result of the transaction (after completion of execution in the execution engine) with the “expected behavior and outcome value” recorded in the Execution Permit. In the event of any deviation, the Network Protocol, for a more precise investigation, takes a snapshot of the live network state (at the moment before execution of the transaction), sends the snapshot to two different validation paths with different components, and compares the results obtained from the snapshot with the original transaction to confirm the deviation; the Network Protocol then identifies the responsible component.
+
+### 9. Replay Attacks
+
+Signed transactions in AVP-DS can only be used with their own dedicated Execution Permit and the per-permit encryption key specific to that permit. In addition, in combination with OTAK-NES, reuse of a Child Key is restricted by recording its consumption in the network State. As a result, replaying a transaction or an Execution Permit in other networks or at another time is not possible.
+
+### 10. Detection of a Transaction Replacement Attack, with Network Support of the AVP-DS and OTAK-NES Capabilities, by Binding the Transaction Submission Request to Child Key n and Sending the Transaction with the Next Child Key n+1
+
+The AVP-DS capability, in combination with the OTAK-NES security architecture, creates a multi-layered defense against this type of attack:
+
+OTAK-NES: Preventing Operational Transactions from Being Signed by Keys with Access to Account Assets
+
+Based on the OTAK-NES architecture:
+
+Access Keys are never used to sign operational transactions; all transactions are signed with one-time Child Keys that are deactivated after a single use. As a result, no long-term signature from an Access Key accumulates in the network history.
+
+- Long-term account keys (Access Keys) never sign operational transactions. These keys act only as the Root of Trust and are the basis for deriving Child Keys.
+- Signing transactions is delegated solely to Child Keys, which are derived from the Access Key using HD Key Derivation based on TRC-102 and Hardened Derivation. Each Child Key has its own independent and dedicated public-private key pair that is distinct and different both from the account’s Access Key public and private keys and from other Child Keys of the account.
+- Each Child Key is valid for only one transaction. After successful confirmation, its index is recorded in the network State as consumed, and reuse is rejected with the error CHILD_KEY_CONSUMED.
+- Child Key derivation depends on the Seed and Chain Code, which are never published in transactions, blocks, or State and are available only to the owner and the owner’s wallet. The derivation path from Seed to private key is a one-way and non-invertible function; therefore, even if an attacker recovers the private key of a Child Key (or Access Key), the attacker cannot extract the Seed or Chain Code.
+- Hardened Derivation makes recovery of the parent key from the child key impossible. In non-hardened derivation, combining the child private key with the parent public key and Chain Code can disclose the parent private key; hardened derivation closes this path.
+- Cryptographic commitment through Merkle Root: Child Keys are organized in a Merkle Tree, and its Merkle Root is recorded in the account State. Each transaction must include a Merkle Proof of Child Key membership. Nodes verify this proof against the Merkle Root and the index last_used_child_index + 1, and there is no need to regenerate the derivation path.
+- Bootstrap and Active Key deactivation: In networks without ZK, the wallet creates two independent keys at account creation: Owner Key and Active Key. The Active Key signs the Bootstrap transaction to register the Merkle Root related to the Owner Key, and after successful confirmation, the network automatically deactivates it.
+- Rejection of Access Key transactions: After Bootstrap is completed, nodes reject any transaction directly signed with an Access Key with the error CHILD_KEY_REQUIRED.
+- Independence of the Merkle Tree per Access Key: In multi-signature or multi-Active Key accounts, each Access Key has its own independent Merkle Tree, Merkle Root, and last_used_child_index; consumption of Child Keys of one Access Key does not affect the state of other Access Keys.
+- As a result, after Bootstrap, Access Keys never appear on-chain as the signing identity of an operational transaction; each transaction is signed with an independent cryptographic identity; disclosure of one Child Key limits the scope of impact to that same transaction and the same asset being transferred; and the State size of each account remains constant regardless of the number of transactions.
+
+Under a strict assumption, if an attacker intercepts the transactions of a child key sent from the wallet to the initial validation nodes designated in the Execution Permit, recovers the private key used for signing with the child key by using signature analysis algorithms, and then uses the obtained key to create new transactions and replace the previous transactions, the network — by binding the submission of the transaction request to one child key and sending the transaction with the next child key — can detect and stop the attacker’s attack. In this new approach:
+
+one: The wallet signs the transaction submission request for receiving the Execution Permit with the child key at index n and sends the signed request only to the Network Protocol. The membership of this key is proven by a Merkle proof against the account’s registered Merkle root.
+
+two: The Network Protocol, after registering the child key at index n as consumed, subsequently issues the respective Execution Permit and sends it to the requesting wallet.
+
+tree: The wallet signs the transaction with the next child key at index n+1 and sends it, along with the received Execution Permit, without being placed in a public waiting layer (public mempool) and without being passed around among all initial validation nodes — directly by the wallet to the initial validation nodes designated in the Execution Permit — and not to all initial validation nodes in the network.
+
+Now consider an attacker who has recovered the private key — the private key of child key n+1 — from the transaction signature:
+
+- If, using the same private key, the attacker creates a new transaction and replaces the original transaction, and, based on the AVP-DS capability, sends it to all initial validation nodes designated in the Execution Permit — during mandatory verification of the Execution Permit (comparison of the permit accompanying the transaction with the copy stored in the Provisional State), mandatory matching of the received Execution Permit with the transaction content (parameter-by-parameter comparison), and in later stages during mandatory monitoring of expected behavior and outcome (comparison of the execution result with the value recorded in the Execution Permit) — the mismatch is detected and the transaction is stopped.
+- If, using the same private key, the attacker sends a new transaction submission request to the network, the Network Protocol first registers the recovered child key as consumed and then issues a new Execution Permit. In this case, given the approach of sending the request signed with one child key and sending the transaction with the next child key:
+  - The transaction must be sent to the network with the next child key;
+  - Creating the next child key requires possession of the Seed and Chain Code;
+  - The attacker cannot derive the Chain Code and Seed from the private key, because the derivation path from the Seed to the private key is designed as a one-way and non-invertible function;
+  - The Seed and Chain Code are available only to the original account owner and the original account owner’s wallet.
+
+As a result, the attack is stopped at this very stage.
+
+In a more detailed explanation
+
+If the attacker, considering the AVP-DS defense mechanisms — including:
+
+- The large number and wide geographical distribution of initial validation nodes,
+- The absence of a waiting space and public propagation of transactions (direct sending of the transaction from the wallet to the designated nodes, without being placed in shared memory or a public queue),
+- And the direct sending of the transaction from the wallet to all initial validation nodes designated in the Execution Permit
+
+can:
+
+- Intercept all transactions sent to the initial validation nodes;
+- Recover the private key of the sent transaction by using signature analysis;
+- Then, using the obtained private key, create a new transaction, replace the previous transaction, and send it to the same initial validation nodes;
+
+the network, by binding:
+
+one: The sending of the transaction request by the wallet using one child key (for example, index n);
+
+two: The issuance of the respective Execution Permit by the Network Protocol after registering the child key as consumed and sending the issued Execution Permit to the requesting wallet;
+
+tree: The sending of the transaction by the wallet to the network using the next child key (n+1);
+
+can detect and stop the transaction replacement attack.
+
+- If the attacker recovers a child key, creates a new transaction, and replaces all wallet transactions sent to the initial validation nodes with his own transaction: that transaction does not match the accompanying Execution Permit, and based on the AVP-DS capability — through mandatory verification of the Execution Permit accompanying the transaction and mandatory matching of the received Execution Permit with the transaction accompanying the permit by the initial validation nodes, and in later stages during monitoring of expected behavior and outcome — it is identified and stopped.
+- If the attacker uses the recovered private key to send a new transaction submission request to the network: the network issues a new Execution Permit and sends it to the attacker’s wallet. The attacker then must create the next child key to send the transaction. Creating a child key requires access to the account’s Seed and Chain Code. The attacker cannot create the next child key and send the new transaction, because the derivation path from the Seed to the private key is designed as a one-way and non-invertible function.
+
+As a result, the attack is stopped at this very stage.
+
+### Threats Outside the Scope of the AVP-DS Capability’s Responsibility
+
+The following are outside the scope of the AVP-DS capability’s responsibility and are managed by the Network Protocol or network infrastructure:
 
 - Attacks against the consensus algorithm
-- 51% attacks or similar
-- Cryptographic algorithm weaknesses
-- Theft of user private keys
-- Compromise of user wallets
-- Network layer attacks
-- Physical attacks against node infrastructure
-- Operating system or hardware defects
+- Theft of users’ private keys (at the long-term key level) if the network does not support OTAK-NES
+- Compromise of users’ wallets
 
-### Separation of Responsibilities Principle
+Multi-Layered Defense in the Combination of AVP-DS and OTAK-NES
 
-ATHENA is responsible for:
+The combination of the AVP-DS capability with the OTAK-NES security architecture creates a multi-layered defense mechanism against a wide range of known and unknown threats:
 
-- Transaction admission management
-- Execution Permit issuance
-- Scheduling
-- Transaction routing
-- Initial validator selection
-- Execution domain selection
-- Execution engine selection
-- Exception management
-- Monitoring expected behavior or outcomes
-- Monitoring the correct execution of policies defined in the Execution Permit
-- Transaction lifecycle oversight
+- Layer One (Prevention of Key Access): OTAK-NES, using one-time Child Keys, Hardened Derivation, and protection of the Seed and Chain Code, makes it impossible for an attacker to access the operational signing key.
+- Layer Two (Prevention of Observation): AVP-DS, by removing the public mempool and sending the transaction directly to the designated nodes, eliminates the possibility of transaction observation by an attacker.
+- Layer Three (Permit Verification): AVP-DS, through mandatory line-by-line verification of the Execution Permit in the Provisional State, prevents acceptance of a manipulated permit.
+- Layer Four (Transaction Matching with Permit): AVP-DS, through mandatory matching of the signed transaction with the Execution Permit content, prevents acceptance of a forged or manipulated transaction.
+- Layer Five (Mandatory Monitoring and Comparison of Expected Behavior and Outcome): The Network Protocol, through mandatory monitoring of the transaction execution result after the execution engine against the expected behavior and outcome value recorded in the transaction’s Execution Permit, identifies and stops transactions with deviations.
+- Layer Six (Conflict Management): After supporting the AVP-DS capability, the network, through proactive conflict management and sequential validation simulation, prevents state inconsistency.
+- Layer Seven (Utilization of Past Experience): For each identified conflict, mismatch, exception, or conflict, the network prepares an analytical report containing the cause, manner of identification, actions taken, and final outcome, and sends it to the Network Protocol. The Network Protocol uses this information to improve Execution Permit issuance policies, selection of the validation path, validation nodes, execution domain and execution engine, and to prevent recurrence of similar issues in future transactions.
 
-In contrast, the following responsibilities remain with the Host Protocol:
+The Network Protocol makes it possible, by analyzing the network state and utilizing past experience, to select a more appropriate validation and execution path for each request and to prevent recurrence of identified deviations in the future.
 
-- Final validation
-- Consensus algorithm execution
-- Block production
-- Finality
-- Global ledger management
-- Fundamental network security
+These seven layers create readiness not only against current threats but also against future threats (including attacks based on quantum computers); because the combination of OTAK-NES (using one-time Child Keys and Hardened Derivation) and AVP-DS (with multi-layered verification and removal of the public mempool) preserves the other layers as backup defense even if one layer is broken.
 
 ### Summary
 
-ATHENA significantly reduces the attack surface at the transaction admission and processing layer by:
+The AVP-DS capability, through removal of the public mempool, intelligent admission management, Execution Permit issuance, deterministic definition of the transaction execution path, mandatory verification of Execution Permits, mandatory matching of transactions with verified Execution Permits, exception management, mandatory monitoring of expected behavior and outcome by the Network Protocol, and oversight of the enforcement of defined policies, significantly reduces the attack surface at the transaction admission and execution layer.
 
-- Eliminating the public mempool,
-- Implementing intelligent admission management,
-- Issuing Execution Permits,
-- Deterministically defining the transaction execution path,
-- Continuously verifying permits,
-- Managing exceptions,
-- Monitoring expected behavior or outcomes,
-- And overseeing the execution of defined policies.
+The combination of this capability with the OTAK-NES security architecture creates a multi-layered defense mechanism in which each layer repels specific threats, and if a threat passes one layer, the subsequent layers are ready to detect and counter it. This combination enables the network to resist a wide range of known and unknown attacks, including transaction forgery and manipulation.
 
-However, ATHENA is not responsible for the consensus algorithm or the fundamental security of the Host Protocol. It serves solely as a complementary layer that manages and controls the transaction lifecycle—from the initial admission request through to final monitoring after ledger recording.
+However, the AVP-DS capability is not responsible for the consensus algorithm or the fundamental security of the Network Protocol. This capability acts solely as a complementary layer that manages and controls the transaction lifecycle from the admission stage until final monitoring after recording in the ledger.
 ___
 ___
 # Adding the AVP-DS Capability to Other Scalability Solutions
